@@ -341,6 +341,11 @@
       .app{display:block}.content{padding:0}.recipe-grid{grid-template-columns:repeat(2,1fr)}
       body{background:#fff;color:#111}.recipe-card,.glass-panel{background:#fff;color:#111;box-shadow:none;border-color:#ccc}.muted,.recipe-card .en{color:#555}
     }
+    .guest-mode [data-view]:not([data-view="recipes"]),
+    .guest-mode [data-action="mobile-more"],
+    .guest-mode [data-action="notifications"],
+    .guest-mode .side-foot {display:none}
+    .guest-mode .mobile-nav {grid-template-columns:1fr}
   </style>
 </head>
 <body>
@@ -467,6 +472,7 @@
       role:cloud.member?.role||'bartender'
     });
     const canManage=()=>cloud.ready&&cloud.member?.role==='manager';
+    const isGuest=()=>cloud.member?.role==='guest';
     const canCreateRecipe=()=>cloud.ready;
 
     function marginMetrics(cogs,price){
@@ -528,18 +534,26 @@
       settings:['系统设置 (Settings)','Cloud Sync & Backup']
     };
     function navigate(view){
+      if(isGuest())view='recipes';
       ui.view=view;
       document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
-      document.getElementById('viewTitle').textContent=VIEWS[view][0];
+      document.getElementById('viewTitle').textContent=isGuest()?'配方 (Recipe)':VIEWS[view][0];
       document.getElementById('viewEyebrow').textContent=VIEWS[view][1];
       render();
       window.scrollTo({top:0,behavior:'smooth'});
     }
     function render(){
+      if(isGuest()){renderRecipes();return;}
       updateNotifyDot();
       ({dashboard:renderDashboard,recipes:renderRecipes,stock:renderStock,checklist:renderChecklist,training:renderTraining,categories:renderCategories,staff:renderStaffManager,settings:renderSettings}[ui.view]||renderDashboard)();
     }
     function renderStaff(){
+      if(isGuest()){
+        document.getElementById('staffAvatar').textContent='游';
+        document.getElementById('staffNameLabel').textContent='游客';
+        document.getElementById('staffRoleLabel').textContent='仅查看配方';
+        return;
+      }
       const s=currentStaff();
       document.getElementById('staffAvatar').textContent=s.nameZh.slice(0,1);
       document.getElementById('staffNameLabel').textContent=s.nameZh;
@@ -610,22 +624,22 @@
     }
     function renderRecipes(){
       content.innerHTML=`
-        <div class="page-titlebar"><div><div class="eyebrow">MASTER RECIPE LIBRARY</div><h2>配方管理</h2><p>支持中英双语检索、Batch 批量预调换算、单杯毛利率核算与出品图管理。</p></div><div class="page-count"><strong id="recipeResultCount">${data.recipes.length}</strong><span>当前显示<br>Recipes</span></div></div>
+        <div class="page-titlebar"><div><div class="eyebrow">MASTER RECIPE LIBRARY</div><h2>${isGuest()?'配方':'配方管理'}</h2><p>${isGuest()?'查看配方、原料用量与调制步骤。':'支持中英双语检索、Batch 批量预调换算、单杯毛利率核算与出品图管理。'}</p></div><div class="page-count"><strong id="recipeResultCount">${data.recipes.length}</strong><span>当前显示<br>Recipes</span></div></div>
         <section class="recipe-control-panel">
           <div class="toolbar">
             <div class="search"><input id="recipeSearch" placeholder="搜索酒名、风味标签、原料、威士忌、Brandy..." value="${esc(ui.recipeSearch)}"></div>
             <button class="chip ${ui.recipeFavOnly?'active':''}" data-action="toggle-fav-filter">★ 只看收藏</button>
             <select id="recipeSort" style="width:auto;min-width:140px;padding:8px 10px;font-size:12px">
               <option value="default" ${ui.recipeSort==='default'?'selected':''}>默认排序</option>
-              <option value="margin-desc" ${ui.recipeSort==='margin-desc'?'selected':''}>毛利率从高到低</option>
+              ${isGuest()?'':`<option value="margin-desc" ${ui.recipeSort==='margin-desc'?'selected':''}>毛利率从高到低</option>`}
               <option value="abv-desc" ${ui.recipeSort==='abv-desc'?'selected':''}>酒精度从高到低</option>
               <option value="abv-asc" ${ui.recipeSort==='abv-asc'?'selected':''}>酒精度从低到高</option>
-              <option value="price-asc" ${ui.recipeSort==='price-asc'?'selected':''}>售价从低到高</option>
+              ${isGuest()?'':`<option value="price-asc" ${ui.recipeSort==='price-asc'?'selected':''}>售价从低到高</option>`}
             </select>
             <button class="btn small" data-action="clear-recipe-filters">重置</button>
-            <button class="btn small" data-action="print">打印酒单</button>
+            ${isGuest()?'':`<button class="btn small" data-action="print">打印酒单</button>`}
             ${canCreateRecipe()?'<button class="btn small primary" data-action="new-recipe">＋ 新建配方</button>':''}
-            ${canManage()?'':'<span class="role-lock">可新增配方 · 已有配方只读</span>'}
+            ${canManage()||isGuest()?'':'<span class="role-lock">可新增配方 · 已有配方只读</span>'}
           </div>
           <div class="filter-caption"><strong>基酒筛选 (Spirit)</strong><span>支持多选，再次点击取消</span></div>
           <div class="filter-row" id="spiritFilters"></div>
@@ -655,9 +669,9 @@
             <div class="tag-row">${tags.slice(0,4).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>
             <div class="card-metrics">
               <div class="metric"><span>ABV</span><strong>${Number(r.abv).toFixed(1)}%</strong></div>
-              <div class="metric"><span>成本</span><strong>${fmtMoney(r.cogs)}</strong></div>
+              ${isGuest()?'':`<div class="metric"><span>成本</span><strong>${fmtMoney(r.cogs)}</strong></div>
               <div class="metric"><span>售价</span><strong>${fmtMoney(r.price)}</strong></div>
-              <div class="metric"><span>毛利率</span><strong class="${m.marginPct>=70?'success':m.marginPct<50?'danger':'gold'}">${m.marginPct.toFixed(0)}%</strong></div>
+              <div class="metric"><span>毛利率</span><strong class="${m.marginPct>=70?'success':m.marginPct<50?'danger':'gold'}">${m.marginPct.toFixed(0)}%</strong></div>`}
             </div>
             ${canManage()?`<div class="card-actions"><button class="btn small" data-action="edit-recipe" data-id="${esc(r.id)}">编辑</button><button class="btn small danger-btn" data-action="delete-recipe" data-id="${esc(r.id)}">删除</button></div>`:''}
           </div>
@@ -705,7 +719,7 @@
         ${image?`<div class="detail-image"><img src="${image}" alt="${esc(r.nameZh)}"></div>`:''}
         <div class="detail-hero">
           <div class="detail-title"><div class="eyebrow">RECIPE SPECIFICATION</div><h2>${esc(r.nameZh)}</h2><div class="en">${esc(r.nameEn)}</div><p class="muted">${esc(r.description||'暂无风味描述')}</p></div>
-          <div class="detail-price"><span class="muted">建议售价 · 单杯毛利率</span><strong>${fmtMoney(r.price)}</strong><small class="${m.marginPct>=70?'success':m.marginPct<50?'danger':'gold'}">成本 ${fmtMoney(r.cogs)} · 毛利 ${fmtMoney(m.profit)} (${m.marginPct.toFixed(1)}%)</small></div>
+          ${isGuest()?'':`<div class="detail-price"><span class="muted">建议售价 · 单杯毛利率</span><strong>${fmtMoney(r.price)}</strong><small class="${m.marginPct>=70?'success':m.marginPct<50?'danger':'gold'}">成本 ${fmtMoney(r.cogs)} · 毛利 ${fmtMoney(m.profit)} (${m.marginPct.toFixed(1)}%)</small></div>`}
         </div>
         <div class="spec-grid">
           <div class="spec-box"><span>基酒 (Spirit)</span><strong>${spirits}</strong></div>
@@ -718,7 +732,7 @@
           <div class="spec-box"><span>风味标签</span><strong>${(r.flavorTags||[]).map(esc).join(' / ')||'—'}</strong></div>
         </div>
 
-        <div class="batch-box">
+        ${isGuest()?'':`<div class="batch-box">
           <div class="batch-head">
             <div><strong class="gold">⚗ Batch 预调 / 批量换算器</strong> <small class="muted">输入杯数或目标总毫升数，自动按比例换算备料</small></div>
             <button class="btn small" type="button" id="resetBatchBtn">恢复单杯 (1x)</button>
@@ -756,16 +770,17 @@
           </div>
         </div>
 
-        <div class="section-head" style="margin-top:14px">
+`}        <div class="section-head" style="margin-top:14px">
           <div><h2 style="font-size:16px">原材料配比 (Ingredients)</h2></div>
-          <div class="unit-switch"><span class="muted" style="font-size:12px">单位：</span><button type="button" class="chip ${ui.recipeUnit==='ml'?'active':''}" data-action="unit-detail" data-unit="ml">ml</button><button type="button" class="chip ${ui.recipeUnit==='oz'?'active':''}" data-action="unit-detail" data-unit="oz">oz</button></div>
+          ${isGuest()?'':`<div class="unit-switch"><span class="muted" style="font-size:12px">单位：</span><button type="button" class="chip ${ui.recipeUnit==='ml'?'active':''}" data-action="unit-detail" data-unit="ml">ml</button><button type="button" class="chip ${ui.recipeUnit==='oz'?'active':''}" data-action="unit-detail" data-unit="oz">oz</button></div>`}
         </div>
-        <div class="table-wrap"><table class="data-table" style="min-width:520px"><thead><tr><th>原材料</th><th>${multiplier===1?'单杯用量':'Batch 总用量'}</th><th>原料 ABV</th><th>${multiplier===1?'单杯成本':'Batch 成本'}</th></tr></thead><tbody>${r.ingredients.map(i=>`<tr><td>${esc(i.nameZh)}${i.note?` <small class="muted">${esc(i.note)}</small>`:''}</td><td><strong>${amountForDisplay(i,ui.recipeUnit,multiplier)}</strong></td><td>${Number(i.abv||0).toFixed(1)}%</td><td>${fmtMoney(Number(i.cost||0)*multiplier)}</td></tr>`).join('')}${waterMl>0?`<tr style="background:rgba(105,213,160,.06)"><td><strong>纯净水 / 冰融水（稀释 ${ui.batchDilution}%）</strong></td><td><strong>${waterMl.toFixed(1)} ml</strong></td><td>0.0%</td><td>¥ 0.00</td></tr>`:''}</tbody></table></div>
+        <div class="table-wrap"><table class="data-table" style="min-width:520px"><thead><tr><th>原材料</th><th>${multiplier===1?'单杯用量':'Batch 总用量'}</th><th>原料 ABV</th>${isGuest()?'':`<th>${multiplier===1?'单杯成本':'Batch 成本'}</th>`}</tr></thead><tbody>${r.ingredients.map(i=>`<tr><td>${esc(i.nameZh)}${i.note?` <small class="muted">${esc(i.note)}</small>`:''}</td><td><strong>${amountForDisplay(i,ui.recipeUnit,multiplier)}</strong></td><td>${Number(i.abv||0).toFixed(1)}%</td>${isGuest()?'':`<td>${fmtMoney(Number(i.cost||0)*multiplier)}</td>`}</tr>`).join('')}${waterMl>0?`<tr style="background:rgba(105,213,160,.06)"><td><strong>纯净水 / 冰融水（稀释 ${ui.batchDilution}%）</strong></td><td><strong>${waterMl.toFixed(1)} ml</strong></td><td>0.0%</td><td>¥ 0.00</td></tr>`:''}</tbody></table></div>
         <div class="section-head" style="margin-top:16px"><div><h2 style="font-size:16px">调制步骤 (Preparation Steps)</h2></div></div>
         <div class="steps">${r.steps.length?r.steps.map(s=>`<div class="step">${esc(s)}</div>`).join(''):'<div class="muted" style="font-size:13px">暂无步骤说明</div>'}</div>`;
 
       showModal(`${r.nameZh} · ${r.nameEn}`,body,`${canManage()?`<button class="btn danger-btn" data-action="delete-recipe" data-id="${esc(r.id)}">删除配方</button><button class="btn" data-action="edit-recipe" data-id="${esc(r.id)}">编辑配方</button>`:''}<button class="btn primary" data-modal-close>关闭</button>`);
 
+      if(isGuest())return;
       document.getElementById('batchModeSelect').onchange=e=>{
         ui.batchMode=e.target.value;
         ui.batchValue=ui.batchMode==='servings'?10:Math.max(500,Math.round(baseMl*10));
@@ -1300,6 +1315,7 @@
       const action=e.target.closest('[data-action]');
       if(action){
         const a=action.dataset.action,id=action.dataset.id;
+        if(isGuest()&&!['clear-recipe-filters','toggle-fav-filter'].includes(a))return;
         if(a==='notifications'){
           const low=data.inventory.filter(i=>Number(i.current)<=Number(i.minimum)).length;
           const badPrep=data.prep.filter(p=>prepStatus(p.expiresAt)!=='ok').length;
@@ -1465,19 +1481,46 @@
       status('同步暂停');
     }
 
+    async function openGuest(){
+      cloud.ready=false;
+      lock(true);
+      const form=panel.querySelector('#cloudLogin');
+      if(form)form.querySelectorAll('button').forEach(button=>button.disabled=true);
+      try{
+        const {payload}=await request('/rest/v1/rpc/nc_public_read',{});
+        data={...deepClone(DEFAULT_DATA),recipes:payload.recipes,categories:payload.categories};
+        cloud.member={name:'游客',role:'guest'};
+        ui.recipeSearch='';ui.recipeSort='default';ui.recipeFavOnly=false;ui.selectedSpirits=[];
+        document.getElementById('globalSearch').value='';
+        closeModal();
+        document.body.classList.add('guest-mode');
+        panel.style.display='none';
+        lock(false);
+        renderStaff();
+        navigate('recipes');
+        status('游客 · 仅浏览');
+      }catch{
+        await logout();
+        loginScreen('配方暂时无法加载，请稍后重试。');
+      }
+    }
+
     function loginScreen(message=''){
       cloud.ready=false;lock(true);panel.style.display='grid';
       if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(cfg.url||'')||!cfg.key||cfg.key.includes('YOUR_')||cfg.url.includes('YOUR_')){
         panel.innerHTML='<section class="glass-panel panel-pad"><h2>NOCTURNE 云端版</h2><p>请先完成 Supabase 配置并刷新页面。</p></section>';return;
       }
-      panel.innerHTML=`<form id="cloudLogin" class="glass-panel panel-pad" style="width:min(100%,420px)"><div class="eyebrow">BARTENDER STATION PRO</div><h2 style="margin:4px 0 8px">NOCTURNE 云端工作台</h2><p class="muted" style="font-size:13px;margin-top:0">登录共享调酒运营系统</p><div class="field" style="margin-bottom:10px"><label>邮箱</label><input type="email" id="cloudEmail" required autocomplete="username"></div><div class="field" style="margin-bottom:12px"><label>密码（至少 8 位）</label><input type="password" id="cloudPassword" required minlength="8" autocomplete="current-password"></div><p id="cloudError" class="danger" role="alert" style="font-size:13px">${esc(message)}</p><div style="display:flex;gap:10px"><button class="btn primary" type="submit" style="flex:1">登录</button><button type="button" class="btn" id="cloudRegister">注册账号</button></div><p class="muted" style="font-size:11px;margin-bottom:0">新账号注册并验证邮箱后，需由吧台经理在「人员管理」中添加授权。</p></form>`;
+      panel.innerHTML=`<form id="cloudLogin" class="glass-panel panel-pad" style="width:min(100%,420px)"><div class="eyebrow">BARTENDER STATION PRO</div><h2 style="margin:4px 0 8px">NOCTURNE 云端工作台</h2><p class="muted" style="font-size:13px;margin-top:0">登录共享调酒运营系统</p><div class="field" style="margin-bottom:10px"><label>邮箱</label><input type="email" id="cloudEmail" required autocomplete="username"></div><div class="field" style="margin-bottom:12px"><label>密码（至少 8 位）</label><input type="password" id="cloudPassword" required minlength="8" autocomplete="current-password"></div><p id="cloudError" class="danger" role="alert" style="font-size:13px">${esc(message)}</p><div style="display:flex;gap:10px"><button class="btn primary" type="submit" style="flex:1">登录</button><button type="button" class="btn" id="cloudRegister">注册账号</button><button type="button" class="btn" id="cloudGuest">游客登录</button></div><p class="muted" style="font-size:11px;margin-bottom:0">新账号注册并验证邮箱后，需由吧台经理在「人员管理」中添加授权。</p></form>`;
       const run=async(signup)=>{
         const form=document.getElementById('cloudLogin');if(!form.reportValidity())return;
         const buttons=form.querySelectorAll('button');buttons.forEach(b=>b.disabled=true);
         try{
           const s=await request(signup?'/auth/v1/signup':'/auth/v1/token?grant_type=password',{email:document.getElementById('cloudEmail').value.trim(),password:document.getElementById('cloudPassword').value});
           if(signup){document.getElementById('cloudError').textContent='注册申请已发送，请查收验证邮件，随后联系经理添加账号权限。';return;}
-          setSession(s);adopt(await rpc('nc_read'));
+          setSession(s);
+          const station=await rpc('nc_read');
+          if(station.member.role==='guest'){await openGuest();return;}
+          adopt(station);
           cloud.ready=true;cloud.blocked=false;panel.style.display='none';lock(false);
           renderStaff();render();status('已连接云端');
         }catch(err){cloud.session=null;document.getElementById('cloudError').textContent=errorText(err)}
@@ -1485,10 +1528,12 @@
       };
       document.getElementById('cloudLogin').onsubmit=e=>{e.preventDefault();run(false)};
       document.getElementById('cloudRegister').onclick=()=>run(true);
+      document.getElementById('cloudGuest').onclick=()=>openGuest();
     }
 
     async function logout(){
       const old=cloud.session;
+      document.body.classList.remove('guest-mode');
       cloud.session=null;cloud.member=null;cloud.ready=false;cloud.blocked=false;
       data=deepClone(DEFAULT_DATA);ui.quiz=null;closeModal();content.innerHTML='';
       renderStaff();loginScreen();status('已退出');
@@ -1517,6 +1562,7 @@
       try{
         const r=await rpc('nc_read');
         if(!cloud.ready||cloud.busy||cloud.blocked||cloud.revision!==revision||modal.classList.contains('open')||ui.quiz||ui.view==='staff'||(content.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)))return;
+        if(r.member.role==='guest'){await openGuest();return;}
         if(r.revision!==cloud.revision||JSON.stringify(r.member)!==JSON.stringify(cloud.member)){adopt(r);renderStaff();render()}
         status('已连接云端');
       }catch(err){
